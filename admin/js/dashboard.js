@@ -27,7 +27,7 @@ function element(tag, text, className) { const el = document.createElement(tag);
 async function load() {
   setBusy(true);
   try { const result = await api('github-content'); documentData = result.content; sha = result.sha; dirty = false; $('summary').textContent = user.local ? 'Loaded from this computer' : 'Up to date with the repository'; render(); }
-  catch (error) { fail(error); } finally { setBusy(false); }
+  catch (error) { $('summary').textContent = 'Could not load repository content'; fail(error); } finally { setBusy(false); }
 }
 function render() {
   $('heading').textContent = labels[current]; $('editor').replaceChildren(); $('upload-panel').hidden = current !== 'images';
