@@ -1,4 +1,4 @@
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 export const random = () => randomBytes(32).toString('base64url');
 export const hash = value => createHash('sha256').update(value).digest('base64url');
@@ -16,6 +16,14 @@ export async function seal(payload, seconds, audience) { const c = config(); ret
 export async function open(token, audience) { const c = config(); return (await jwtDecrypt(token, c.key, { issuer: c.origin, audience, keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'] })).payload; }
 export function equal(a, b) { if (typeof a !== 'string' || typeof b !== 'string') return false; const left = Buffer.from(a), right = Buffer.from(b); return left.length === right.length && timingSafeEqual(left, right); }
 export async function session(event, write = false) {
+  if (process.env.AUTH_PROVIDER === 'prisma') {
+    const { auth } = await import('../../prisma-auth.js');
+    const data = await auth.api.getSession({ headers: new Headers(event.headers) });
+    if (!data?.session || !data.user || data.user.email.toLowerCase() !== (process.env.ADMIN_EMAIL || '').trim().toLowerCase()) throw Object.assign(new Error('Administrator access required.'), { status: 401 });
+    const csrf = createHmac('sha256', process.env.SESSION_SECRET).update(data.session.token).digest('base64url');
+    if (write && (event.headers.origin !== process.env.SITE_ORIGIN || !equal(event.headers['x-csrf-token'], csrf))) throw Object.assign(new Error('Request verification failed.'), { status: 403 });
+    return { email: data.user.email, csrf, exp: Math.floor(new Date(data.session.expiresAt).getTime() / 1000) };
+  }
   // Never trust a dashboard redirect as authorization. Each API call validates
   // the encrypted cookie and the current administrator allowlist on the server.
   let user;
